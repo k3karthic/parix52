@@ -6,8 +6,16 @@ description = "Parix 52 split keyboard firmware (RMK, nRF52840 Pro Micro, wirele
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
+[features]
+default = ["rmk/defmt"]
+usb-debug = ["rmk/usb_log", "dep:log"]
+
 [dependencies]
-rmk = { path = "vendor/rmk/rmk", features = [
+rmk = { path = "vendor/rmk/rmk", default-features = false, features = [
+    "storage",
+    "vial",
+    "host_lock",
+    "watchdog",
     "nrf52840_ble",
     "split",
     "async_matrix",
@@ -46,6 +54,7 @@ embassy-executor= { version = "0.10", features = [
 ] }
 defmt = "1.0"
 defmt-rtt = "1.0"
+log = { version = "0.4", optional = true }
 panic-probe = { version = "1.0", features = ["print-defmt"] }
 static_cell = "2"
 embedded-graphics = "0.8"

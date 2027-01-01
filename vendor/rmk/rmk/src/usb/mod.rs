@@ -24,6 +24,8 @@ use crate::hid::{
 use crate::light::UsbLedReader;
 use crate::state::{current_usb_state, set_usb_state};
 
+#[cfg(feature = "usb_log")]
+mod debug_command;
 #[cfg(feature = "_dfu")]
 pub(crate) mod dfu;
 #[cfg(feature = "dongle")]
@@ -515,7 +517,7 @@ impl<D: Driver<'static>, S: HostSession> Runnable for UsbTransport<'_, D, S> {
         };
 
         #[cfg(feature = "usb_log")]
-        let logger_task = run_usb_logger(logger.take().expect("UsbTransport::run called twice"));
+        let logger_task = run_usb_logger(logger.take().expect("UsbTransport::run called twice"), true);
         #[cfg(not(feature = "usb_log"))]
         let logger_task = core::future::pending::<()>();
 
@@ -525,16 +527,19 @@ impl<D: Driver<'static>, S: HostSession> Runnable for UsbTransport<'_, D, S> {
 }
 
 #[cfg(feature = "usb_log")]
-async fn run_usb_logger<D: Driver<'static>>(logger_class: CdcAcmClass<'static, D>) {
-    // Add a usb logger with log filter set to `Trace` to catch all logs.
-    // The log level itself is set via the `max_level_*` feature of the log crate.
-    let logger_fut =
-        ::embassy_usb_logger::with_custom_style!(1024, log::LevelFilter::Trace, logger_class, |record, writer| {
-            use core::fmt::Write;
-            let ms = embassy_time::Instant::now().as_millis();
-            let _ = write!(writer, "[{:>8}ms {:5}] {}\r\n", ms, record.level(), record.args());
-        });
-    logger_fut.await;
+async fn run_usb_logger<D: Driver<'static>>(logger_class: CdcAcmClass<'static, D>, central: bool) {
+    // Keep diagnostic output bounded and avoid verbose per-key trace logs.
+    static LOGGER: StaticCell<embassy_usb_logger::UsbLogger<1024, debug_command::CommandHandler>> = StaticCell::new();
+    let logger = LOGGER.init(embassy_usb_logger::UsbLogger::with_custom_style(|record, writer| {
+        use core::fmt::Write;
+        let ms = embassy_time::Instant::now().as_millis();
+        let _ = write!(writer, "[{:>8}ms {:5}] {}\r\n", ms, record.level(), record.args());
+    }));
+    logger.with_handler(debug_command::CommandHandler::for_side(central));
+    unsafe {
+        let _ = log::set_logger_racy(logger).map(|()| log::set_max_level_racy(log::LevelFilter::Info));
+    }
+    logger.create_future_from_class(logger_class).await;
 }
 
 #[cfg(any(feature = "usb_log", feature = "_dfu"))]
@@ -542,7 +547,7 @@ pub async fn run_peripheral_usb<D: Driver<'static>>(driver: D, config: DeviceCon
     let mut builder = new_usb_builder(driver, config, default_config_descriptor());
 
     #[cfg(feature = "usb_log")]
-    let logger_fut = run_usb_logger(add_usb_logger!(&mut builder));
+    let logger_fut = run_usb_logger(add_usb_logger!(&mut builder), false);
     #[cfg(not(feature = "usb_log"))]
     let logger_fut = ::core::future::pending::<()>();
 

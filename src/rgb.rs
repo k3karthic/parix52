@@ -191,8 +191,12 @@ impl RgbProcessor {
             self.sleeping = true;
             self.show().await;
             self.rail.set_low();
+            #[cfg(feature = "usb-debug")]
+            log::info!("rail: off (sleep)");
         } else {
             self.rail.set_high();
+            #[cfg(feature = "usb-debug")]
+            log::info!("rail: on (wake)");
             Timer::after(RAIL_SETTLE).await;
             self.sleeping = false;
             self.anim_start = Instant::now();

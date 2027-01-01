@@ -25,6 +25,12 @@ pub(crate) fn get_rmk_features() -> Option<Vec<String>> {
 
                 let mut feature_set = dep.req_features().to_vec();
 
+                // PARIX PATCH: also detect USB logging forwarded through a
+                // consuming firmware's Cargo feature.
+                if cfg!(feature = "usb_log") && !feature_set.iter().any(|f| f == "usb_log") {
+                    feature_set.push("usb_log".to_string());
+                }
+
                 // Add default features to the feature list.
                 // Must mirror `default = [...]` in rmk/Cargo.toml.
                 if default_features {

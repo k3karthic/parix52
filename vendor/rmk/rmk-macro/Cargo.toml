@@ -26,6 +26,7 @@ serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 
 [features]
+usb_log = []
 ## Enable hardware watchdog code generation
 watchdog = []
 ## Expose the `run_tests!` simulator-scenario macro (rmk test suite only)

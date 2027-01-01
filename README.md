@@ -268,6 +268,25 @@ compilers). GitHub Actions builds every push, attaches the three `.uf2` files to
 run, refreshes the `latest` release on pushes to `main`, and redraws `docs/keymap.svg`
 and commits it back whenever the keymap changed.
 
+For USB serial diagnostics, build and flash **both** halves with the same revision:
+
+```sh
+cargo objcopy --release --no-default-features --features usb-debug --bin peripheral -- -O ihex build/left-usb-debug.hex
+cargo hex-to-uf2 -i build/left-usb-debug.hex -o build/left-usb-debug.uf2 -f nrf52840
+cargo objcopy --release --no-default-features --features usb-debug --bin central -- -O ihex build/right-usb-debug.hex
+cargo hex-to-uf2 -i build/right-usb-debug.hex -o build/right-usb-debug.uf2 -f nrf52840
+```
+
+Connect the left half by USB and open its serial port in a terminal to see sleep,
+rail and OLED initialization messages. USB power may change how the problem
+reproduces. This build also retries failed OLED transfers; the normal build does
+not include the USB logger. Do not enable `usb-debug` together with default
+features: RMK's USB logger and its default defmt logging are incompatible.
+Sending `sleep` followed by a newline to the **right** half's serial port
+requests sleep immediately; press a key to wake it. The left port logs the
+display's response but does not accept sleep requests.
+The debug log can include keypresses; treat captured logs as sensitive.
+
 Where things are:
 
 | Path | What |

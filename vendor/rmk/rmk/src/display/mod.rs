@@ -261,6 +261,28 @@ pub trait DisplayDriver: DrawTarget {
     fn apply_brightness(&mut self) -> impl core::future::Future<Output = ()> {
         async {}
     }
+
+    /// Fallible transfers let the processor retry a display that is not ready.
+    fn try_init(&mut self) -> impl core::future::Future<Output = Result<(), ()>> {
+        async {
+            self.init().await;
+            Ok(())
+        }
+    }
+
+    fn try_flush(&mut self) -> impl core::future::Future<Output = Result<(), ()>> {
+        async {
+            self.flush().await;
+            Ok(())
+        }
+    }
+
+    fn try_apply_brightness(&mut self) -> impl core::future::Future<Output = Result<(), ()>> {
+        async {
+            self.apply_brightness().await;
+            Ok(())
+        }
+    }
 }
 
 /// Trait for custom display renderers.
@@ -409,13 +431,12 @@ where
 
     fn next_render_wait(&self) -> Option<Duration> {
         if self.pending_render {
-            // A redraw was deferred by the rate limiter, so wait only for the
-            // remaining time before flushing the latest state.
-            Some(
-                self.min_render_interval
-                    .checked_sub(self.last_render.elapsed())
-                    .unwrap_or(Duration::MIN),
-            )
+            let rate_wait = self.min_render_interval.checked_sub(self.last_render.elapsed()).unwrap_or(Duration::MIN);
+            let retry_wait = self
+                .io_failed_at
+                .and_then(|failed| IO_RETRY_INTERVAL.checked_sub(failed.elapsed()))
+                .unwrap_or(Duration::MIN);
+            Some(rate_wait.max(retry_wait))
         } else {
             None
         }
@@ -441,7 +462,7 @@ where
         // the key queue and stop the matrix. Bound every transfer, and leave
         // a panel that timed out alone for a while.
         if self.io_failed_at.is_some_and(|t| t.elapsed() < IO_RETRY_INTERVAL) {
-            self.pending_render = false;
+            self.pending_render = true;
             return;
         }
         // PARIX PATCH: the level the brightness keys left, read once. The
@@ -459,10 +480,18 @@ where
             }
         }
         if !self.initialized {
-            if embassy_time::with_timeout(IO_TIMEOUT, self.display.init()).await.is_err() {
-                self.io_failed_at = Some(Instant::now());
-                self.pending_render = false;
-                return;
+            match embassy_time::with_timeout(IO_TIMEOUT, self.display.try_init()).await {
+                Ok(Ok(())) => info!("display: initialized"),
+                result => {
+                    match result {
+                        Ok(Err(())) => warn!("display: initialization failed (bus error)"),
+                        Err(_) => warn!("display: initialization timed out"),
+                        Ok(Ok(())) => unreachable!(),
+                    }
+                    self.io_failed_at = Some(Instant::now());
+                    self.pending_render = true;
+                    return;
+                }
             }
             self.initialized = true;
             // init() sends the level as well.
@@ -470,23 +499,30 @@ where
         }
         let level = display_brightness();
         if self.applied_brightness != Some(level)
-            && embassy_time::with_timeout(IO_TIMEOUT, self.display.apply_brightness())
-                .await
-                .is_ok()
+            && matches!(embassy_time::with_timeout(IO_TIMEOUT, self.display.try_apply_brightness()).await, Ok(Ok(())))
         {
             self.applied_brightness = Some(level);
         }
 
         self.renderer.render(&self.ctx, &mut self.display);
         self.ctx.key_press_latch = false;
-        if embassy_time::with_timeout(IO_TIMEOUT, self.display.flush()).await.is_err() {
-            self.io_failed_at = Some(Instant::now());
-            self.initialized = false;
-        } else {
-            self.io_failed_at = None;
+        match embassy_time::with_timeout(IO_TIMEOUT, self.display.try_flush()).await {
+            Ok(Ok(())) => {
+                self.io_failed_at = None;
+                self.pending_render = false;
+            }
+            result => {
+                match result {
+                    Ok(Err(())) => warn!("display: flush failed (bus error)"),
+                    Err(_) => warn!("display: flush timed out"),
+                    Ok(Ok(())) => unreachable!(),
+                }
+                self.io_failed_at = Some(Instant::now());
+                self.initialized = false;
+                self.pending_render = true;
+            }
         }
 
-        self.pending_render = false;
         self.last_render = Instant::now();
     }
 
@@ -497,6 +533,9 @@ where
     }
 
     async fn on_layer_change_event(&mut self, event: LayerChangeEvent) {
+        if self.ctx.layer != event.0 {
+            info!("display: layer {}", event.0);
+        }
         self.ctx.layer = event.0;
         self.render().await;
     }
@@ -535,6 +574,7 @@ where
         // drawn while asleep, and on waking the panel is a freshly powered
         // one: wait for the rail and initialise it again.
         let waking = self.ctx.sleeping && !event.0;
+        info!("display: sleep event {}, was sleeping {}", event.0, self.ctx.sleeping);
         self.ctx.sleeping = event.0;
         if event.0 {
             return;
@@ -655,5 +695,103 @@ where
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::cell::Cell;
+    use std::rc::Rc;
+
+    use embassy_futures::select::select;
+    use embedded_graphics::pixelcolor::BinaryColor;
+    use embedded_graphics::primitives::Rectangle;
+
+    use super::*;
+    use crate::event::publish_event;
+    use crate::test_support::test_block_on;
+
+    #[derive(Default)]
+    struct State {
+        init_calls: Cell<u32>,
+        flush_calls: Cell<u32>,
+        fail_init: Cell<bool>,
+        fail_flush: Cell<bool>,
+    }
+
+    struct TestDisplay(Rc<State>);
+
+    impl OriginDimensions for TestDisplay {
+        fn size(&self) -> Size {
+            Size::new(1, 1)
+        }
+    }
+
+    impl DrawTarget for TestDisplay {
+        type Color = BinaryColor;
+        type Error = core::convert::Infallible;
+
+        fn draw_iter<I>(&mut self, _pixels: I) -> Result<(), Self::Error>
+        where
+            I: IntoIterator<Item = Pixel<Self::Color>>,
+        {
+            Ok(())
+        }
+
+        fn fill_solid(&mut self, _area: &Rectangle, _color: Self::Color) -> Result<(), Self::Error> {
+            Ok(())
+        }
+    }
+
+    impl DisplayDriver for TestDisplay {
+        async fn init(&mut self) {}
+        async fn flush(&mut self) {}
+
+        async fn try_init(&mut self) -> Result<(), ()> {
+            self.0.init_calls.set(self.0.init_calls.get() + 1);
+            if self.0.fail_init.replace(false) { Err(()) } else { Ok(()) }
+        }
+
+        async fn try_flush(&mut self) -> Result<(), ()> {
+            self.0.flush_calls.set(self.0.flush_calls.get() + 1);
+            if self.0.fail_flush.replace(false) { Err(()) } else { Ok(()) }
+        }
+    }
+
+    struct TestRenderer;
+
+    impl DisplayRenderer<BinaryColor> for TestRenderer {
+        fn render<D: DrawTarget<Color = BinaryColor>>(&mut self, _ctx: &RenderContext, _display: &mut D) {}
+    }
+
+    #[test]
+    fn retries_wake_initialization_and_flush_without_more_events() {
+        test_block_on(async {
+            let state = Rc::new(State::default());
+            let mut processor = DisplayProcessor::with_renderer(TestDisplay(state.clone()), TestRenderer)
+                .with_min_render_interval(Duration::MIN);
+            let script = async {
+                Timer::after_millis(10).await;
+                assert_eq!(state.init_calls.get(), 1);
+                publish_event(SleepStateEvent::new(true));
+                Timer::after_millis(10).await;
+                state.fail_init.set(true);
+                publish_event(SleepStateEvent::new(false));
+                Timer::after_millis(100).await;
+                assert_eq!(state.init_calls.get(), 2);
+                Timer::after(IO_RETRY_INTERVAL + Duration::from_millis(10)).await;
+                assert_eq!(state.init_calls.get(), 3);
+                assert_eq!(state.flush_calls.get(), 2);
+
+                state.fail_flush.set(true);
+                publish_event(LayerChangeEvent::new(1));
+                Timer::after_millis(10).await;
+                assert_eq!(state.flush_calls.get(), 3);
+                Timer::after(IO_RETRY_INTERVAL + Duration::from_millis(10)).await;
+                assert_eq!(state.init_calls.get(), 4);
+                assert_eq!(state.flush_calls.get(), 4);
+            };
+            select(processor.run(), script).await;
+        });
     }
 }
