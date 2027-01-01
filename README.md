@@ -52,30 +52,28 @@ The drawing above is generated from the firmware's own keymap file after every c
 so it is always what the keyboard ships with. Download it at full size:
 [docs/keymap.svg](docs/keymap.svg).
 
-**How to read it.** A small word under a key is what the key does when **held**: the
-home row holds modifiers (A = Cmd, S = Opt, D = Ctrl, F = Shift, mirrored on the right),
-and the four thumb keys and the two outer corners of the number row each hold a layer.
+**How to read it.** A small word under a key is what the key does when **held**:
+the four thumb keys and the two outer corners of the number row each hold a layer.
 Keys drawn between two keys are **combos**: press both together.
 
 | Layer | Hold | What is on it |
 |---|---|---|
-| **BASE** | – | QWERTY, number row, Hyper (⌃⌥⇧⌘) on the right pinky |
+| **BASE** | – | QWERTY, number row and modifier combos |
 | **NAV** | Tab (left thumb) | Arrows on H J K L, Home/End/PgUp/PgDn, Cmd-Z/X/C/V, Caps Lock |
 | **NUM** | Backspace (right thumb) | Number pad on the left hand, brackets and symbols around it |
 | **SYM** | Enter (right thumb) | The same positions as NUM, shifted: `{ } ( ) & * ! @` … |
 | **MEDIA** | Space (left thumb) | Screens, key lights, media and volume, USB/BT switch, Bluetooth profiles |
-| **FUN** | `-` (top right) | F1–F12 on the left hand, Print Screen, Scroll Lock, Pause |
-| **MOUSE** | `` ` `` (top left) | Cursor and wheel keys, mouse buttons on the right thumbs; also switched on by the trackpad |
+| **FUN** | `]` (top right) | F1–F12 on the left hand, Print Screen, Scroll Lock, Pause |
+| **MOUSE** | Escape (top left) | Cursor and wheel keys, mouse buttons on the thumbs; also switched on by the trackpad |
 | **DISPOFF** | Space + H toggles | Nothing: lights and screens go dark |
 
-**Combos** (press together): Q+W = Esc, O+P = Backspace, F+J = Caps Word, X+C = Cmd-C,
-C+V = Cmd-V, X+V = Cmd-X, J+M = `-`, H+N = `_`, F+V = `=`, S+X = `` ` ``, L+' = `;`.
+**Combos** (press together): J+M and F+V = left Cmd, K+Comma and D+C = right Cmd,
+Grave+Q = left Option, P+`[` = right Option, Backslash+A = left Ctrl,
+Semicolon+Quote = right Ctrl, 9+O = `-`, 0+P = `=`.
 
-**Tap-hold timing.** A home-row key is a letter when tapped and a modifier when held
-(about 200 ms), and it never becomes a modifier for a key on the same hand, so rolling
-"as" or "df" types the letters. A layer key (the thumbs and the two top corners) becomes
-a layer only once it has been held for that fifth of a second: press the next key sooner
-and you get the tap, so a quick "space, n" is always a space and an n.
+**Tap-hold timing.** A layer key becomes a layer after it has been held for about
+200 ms. The Vial layout uses the global tap-hold profile, including its 150 ms
+prior-idle flow-tap setting.
 
 ## Connecting: USB and Bluetooth
 
@@ -93,10 +91,7 @@ pair there.
 | M , . / held for 5 seconds | Forget that profile's pairing and open it for pairing again |
 | N | Switch typing between USB and Bluetooth when both are connected |
 
-Pairing is remembered across power-offs. **After a firmware update that changes the
-keymap file, all pairings are cleared** (see [Updating](#updating-the-firmware)); then
-forget "Parix 52" on the computer and pair again, otherwise the computer keeps trying
-the old pairing.
+Pairing is remembered across power-offs and compatible firmware updates.
 
 ## The trackpad
 
@@ -116,7 +111,7 @@ The right half carries a 40 mm Cirque trackpad.
   about two-thirds of a second after the last movement. While it is on, the right thumb
   keys are mouse buttons, **Enter = left click, Backspace = right click**, the right
   home row moves the pointer in steps and the row below it scrolls. The lights turn
-  cyan while this layer is on. You can also hold `` ` `` to reach the same layer.
+  cyan while this layer is on. You can also hold Escape to reach the same layer.
 - After ten minutes without any key or pointer move the keyboard sleeps and the pad is
   switched off with the lights: press any key first, then use the pad.
 
@@ -201,9 +196,8 @@ The keymap can be edited live, no reflashing, with [Vial](https://get.vial.today
    until it continues.
 3. Change keys, layers, combos; every change is saved on the keyboard at once.
 
-Vial keeps its changes in the keyboard's memory, on the right half. A firmware update
-that changes the keymap file resets them (the update says so); plain firmware updates
-keep them.
+Vial keeps its changes in the keyboard's memory, on the right half. They take
+precedence over the firmware defaults and survive compatible firmware updates.
 
 ## Updating the firmware
 
@@ -225,13 +219,11 @@ To flash a half:
    restarts with the new firmware within a few seconds. (If the computer complains that
    the copy failed at the very end, that is normal; the half had already restarted.)
 
-Update both halves from the same release; they must match. Changes that only touch the
-keymap need only the right half.
+Update both halves from the same release; they must match.
 
-**Memory wipe.** When the keymap file (`config/keyboard.toml`) changes between releases,
-the first start of the new firmware clears the keyboard's stored settings: Bluetooth
-pairings, Vial edits, the selected profile. Forget "Parix 52" on your computers and pair
-again. The release notes say when this applies.
+**Memory wipe.** A storage schema or firmware feature change may clear stored settings,
+including Bluetooth pairings and Vial edits. A keymap change alone does not. After a wipe,
+forget "Parix 52" on your computers and pair again.
 
 ## If something goes wrong
 
@@ -291,7 +283,7 @@ Where things are:
 
 | Path | What |
 |---|---|
-| `config/keyboard.toml` | The keymap and the whole hardware description: pins, layers, combos, tap-hold timing, Bluetooth, trackpad, storage. Read at compile time. Changing it wipes the keyboard's stored settings at the next start. |
+| `config/keyboard.toml` | The default keymap and hardware description: pins, layers, combos, tap-hold timing, Bluetooth, trackpad and storage. Read at compile time; stored Vial edits take precedence. |
 | `config/vial.json` | The layout as Vial draws it; also the source of the key positions in `docs/keymap.svg` |
 | `src/central.rs`, `src/peripheral.rs` | The two binaries: `central` is the right half, `peripheral` the left |
 | `src/rgb.rs`, `src/rgb_map.rs` | The LED driver (nRF PWM, SK6812 timing) and the per-key colours per layer |

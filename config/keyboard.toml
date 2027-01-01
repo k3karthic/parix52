@@ -125,25 +125,23 @@ map = """
 """
 
 # ============================================================================
-# KEYMAP — 8 layers: 0-6 = the seven typing layers (Miryoku-style, 1:1 from
-# the ZMK corne keymap), 7 = DISPOFF (transparent; blanks the OLEDs and kills
-# the RGB, toggled by TG(7) on MEDIA).
+# KEYMAP — defaults imported from karthic_parix_52.vil. Stored Vial edits
+# continue to take precedence over these defaults.
 # ============================================================================
 
-# Layer 0 — BASE. QWERTY, GACS home-row mods (tap = letter, hold = mod, tuned
-# by the HRM profile), Hyper on right pinky (ZMK &hyper macro). Thumbs, left
-# to right: Space=MEDIA Tab=NAV | Enter=SYM Backspace=NUM.
+# Layer 0 — BASE. Top corners hold MOUSE and FUN; thumbs hold MEDIA, NAV,
+# SYM and NUM. Modifier combos are defined below.
 [keymap]
 layers = 8
 
 [[keymap.layer]]
 name = "BASE"
 keys = """
-LT(6, Grave, TL)       Kc1              Kc2              Kc3               Kc4                Kc5                  Kc6                  Kc7                Kc8               Kc9              Kc0                  LT(5, Minus, TL)
-Tab                    Q                W                E                 R                  T                    Y                    U                  I                 O                P                    Backspace
-MT(Escape, LCtrl, HRM) MT(A, LGui, HRM) MT(S, LAlt, HRM) MT(D, LCtrl, HRM) MT(F, LShift, HRM) G                    H                    MT(J, RShift, HRM) MT(K, RCtrl, HRM) MT(L, RAlt, HRM) MT(Quote, RGui, HRM) WM(No, LCtrl | LShift | LAlt | LGui)
-LShift                 Z                X                C                 V                  B                    N                    M                  Comma             Dot              Slash                Escape
-                                                                           LT(3, Space, TL)   LT(1, Tab, TL)       LT(4, Enter, TL)     LT(2, Backspace, TL)
+LT(6, Escape) Kc1 Kc2 Kc3 Kc4 Kc5    Kc6 Kc7 Kc8 Kc9 Kc0 LT(5, RightBracket)
+Grave         Q   W   E   R   T      Y   U   I   O   P   LeftBracket
+Backslash     A   S   D   F   G      H   J   K   L   Semicolon Quote
+LShift        Z   X   C   V   B      N   M   Comma Dot Slash RShift
+                          LT(3, Space) LT(1, Tab) LT(4, Enter) LT(2, Backspace)
 """
 
 # Layer 1 — NAV (hold TAB). Vim arrows right home row, clipboard chords
@@ -152,10 +150,10 @@ LShift                 Z                X                C                 V    
 name = "NAV"
 keys = """
 No No   No   No    No     No    No                   No          No          No          No          No
-No No   No   No    No     No    WM(Z, LGui | LShift) WM(V, LGui) WM(C, LGui) WM(X, LGui) WM(Z, LGui) No
+No No   No   No    No     No    No                   No          No          No          No          WM(Grave, LGui)
 No LGui LAlt LCtrl LShift No    Left                 Down        Up          Right       CapsLock    No
 No No   No   No    No     No    Insert               Home        PageDown    PageUp      End         No
-                   No     No    Backspace            Enter
+                   No     No    Enter                Backspace
 """
 
 # Layer 2 — NUM (hold BACKSPACE). Columnar numpad on the left hand, mirror
@@ -210,7 +208,7 @@ No SHIFTED(Grave)       SHIFTED(Kc1) SHIFTED(Kc2) SHIFTED(Kc3) SHIFTED(Backslash
                                                   SHIFTED(Kc0) SHIFTED(Kc9)             No No
 """
 
-# Layer 5 — FUN (hold DELETE). F-keys columnar like NUM.
+# Layer 5 — FUN (hold the top-right key). F-keys columnar like NUM.
 [[keymap.layer]]
 name = "FUN"
 keys = """
@@ -221,20 +219,17 @@ No F10 F1 F2 F3    Pause          No No     No    No   No   No
              Space Menu           No No
 """
 
-# Layer 6 — MOUSE (hold the top-left Grave key, or touch the trackpad).
+# Layer 6 — MOUSE (hold the top-left Escape key, or move the trackpad).
 # Pointer on the right home row, scroll below, left / right click on both
 # pairs of thumbs: the left pair is what the free hand reaches while the right
-# hand is on the pad, the right pair serves keyboard mousing from Grave.
+# hand is on the pad, the right pair serves keyboard mousing from Escape.
 # ZMK MCLK/LCLK/RCLK = RMK Btn3/Btn1/Btn2.
-# Left hand, W and E: pointer slower / faster (User16 / User17, saved); G:
-# sniper, the pointer at a fraction of its speed while held (User18). As on
-# the Parix 42, where they are User12..User14; here those are the key lights.
 [[keymap.layer]]
 name = "MOUSE"
 keys = """
 No No   No     No     No     No     No             No             No           No              No No
-No No   User16 User17 No     No     No             No             No           No              No No
-No LGui LAlt   LCtrl  LShift User18 MouseLeft      MouseDown      MouseUp      MouseRight      No No
+No No   No     No     No     No     No             No             No           No              No No
+No LGui LAlt   LCtrl  LShift No     MouseLeft      MouseDown      MouseUp      MouseRight      No No
 No No   No   No    No     No    MouseWheelLeft MouseWheelDown MouseWheelUp MouseWheelRight No No
                    MouseBtn1 MouseBtn2 MouseBtn1  MouseBtn2
 """
@@ -252,49 +247,33 @@ _______ _______ _______ _______ _______ _______    _______ _______ _______ _____
 """
 
 # ============================================================================
-# COMBOS — ported 1:1 from the ZMK config. Actions must match the keymap
-# tokens exactly (including morse profile args) to bind to those keys.
+# COMBOS — modifier chords from the Vial layout and base-layer symbols.
 # ============================================================================
 [behavior.combo]
 timeout = "50ms"
 combos = [
-    # Tier 1: essential
-    { actions = ["MT(F, LShift, HRM)", "MT(J, RShift, HRM)"], output = "CapsWordToggle" },
-    { actions = ["Q", "W"], output = "Escape" },
-    { actions = ["O", "P"], output = "Backspace" },
-    # Tier 2: high value
-    { actions = ["X", "C"], output = "WM(C, LGui)" },
-    { actions = ["C", "V"], output = "WM(V, LGui)" },
-    { actions = ["X", "V"], output = "WM(X, LGui)" },
-    # Tier 3: vertical symbol combos
-    { actions = ["MT(J, RShift, HRM)", "M"], output = "Minus" },
-    { actions = ["H", "N"], output = "SHIFTED(Minus)" },
-    { actions = ["MT(F, LShift, HRM)", "V"], output = "Equal" },
-    { actions = ["MT(S, LAlt, HRM)", "X"], output = "Grave" },
-    { actions = ["MT(L, RAlt, HRM)", "MT(Quote, RGui, HRM)"], output = "Semicolon" },
+    { actions = ["J", "M"], output = "LGui" },
+    { actions = ["F", "V"], output = "LGui" },
+    { actions = ["K", "Comma"], output = "RGui" },
+    { actions = ["D", "C"], output = "RGui" },
+    { actions = ["Grave", "Q"], output = "LAlt" },
+    { actions = ["P", "LeftBracket"], output = "RAlt" },
+    { actions = ["Backslash", "A"], output = "LCtrl" },
+    { actions = ["Semicolon", "Quote"], output = "RCtrl" },
+    { actions = ["Kc9", "O"], output = "Minus", layer = 0 },
+    { actions = ["Kc0", "P"], output = "Equal", layer = 0 },
 ]
 
 # ============================================================================
-# TAP-HOLD ("morse") tuning — timings carried over from the ZMK config:
-# tapping-term 200ms, require-prior-idle 150ms, quick-tap 175ms.
-#   HRM (home-row mods): flow-tap + permissive-hold + unilateral_tap —
-#     biased hard toward "it's a letter" (ZMK mt tap-preferred + prior-idle).
-#   TL (thumb and corner layer-taps): flow-tap OFF (holding Space for NAV
-#     mid-streak must not force a literal space), and normal mode = Miryoku's
-#     "tap-preferred": the key is a layer only once it has been held for the
-#     full hold_timeout. Permissive hold was tried and misfired: Space, then
-#     a letter tapped before the thumb came up, ran the MEDIA key under that
-#     letter (N switched the output, M the Bluetooth profile).
+# TAP-HOLD ("morse") settings from the Vial export. Vial layer-taps use the
+# global profile rather than the old named TL profile.
 # ============================================================================
 [behavior.morse]
 enable_flow_tap = true
 prior_idle_time = "150ms"
 hold_timeout = "200ms"
 gap_timeout = "175ms"
-
-[behavior.morse.profiles]
-HRM = { enable_flow_tap = true, permissive_hold = true, unilateral_tap = true, hold_timeout = "200ms", gap_timeout = "175ms" }
-TL = { enable_flow_tap = false, normal_mode = true, hold_timeout = "200ms", gap_timeout = "175ms" }
+quick_tap_timeout = "0ms"
 
 # ============================================================================
 # SPLIT — halves talk BLE; only the central talks to the computer.
